@@ -6,13 +6,14 @@ import tkinter as tk
 from tkinter import messagebox
 
 class mechanics: 
-    def __init__(self, measurement_type: str, thermal_freqs_in_Hz: str, ringdown_freqs_in_Hz: str, modes: list, date: str, folder: str, ringdown_RBW = "100", thermal_RBW = "0_1") -> None:
+    def __init__(self, measurement_type: str, thermal_freqs_in_Hz: str, ringdown_freqs_in_Hz: str, modes: list, date: str, folder: str, ringdown_RBW = "1000", thermal_RBW = "0_1") -> None:
         match measurement_type:
             case "thermal":
                 self.thermal_data = {}
 
                 for mode, freq in zip(modes, thermal_freqs_in_Hz): 
-                    data = [np.loadtxt("C:\\Users\\au601136\\omlab\\mechanics\\"+folder+"\\"+mode+"\\Thermal C 02(1,1), "+freq+"Hz,100Ave, RBW"+thermal_RBW+"Hz,940_9nm_2_7e-06mbar_0Vdc, "+date+"_00"+str(i)+".txt", skiprows=1) for i in range(1,6)]
+                    #data = [np.loadtxt("C:\\Users\\au601136\\omlab\\mechanics\\"+folder+"\\"+mode+"\\Thermal C 02(1,1), "+freq+"Hz,1000Ave, RBW"+thermal_RBW+"Hz,940_9nm_2_7e-06mbar_0Vdc, "+date+"_00"+str(i)+".txt", skiprows=1) for i in range(1,6)]
+                    data = np.loadtxt("C:\\Users\\au601136\\omlab\\mechanics\\"+folder+"\\"+mode+"\\"+mode+"_00"+str(0)+".csv", skiprows=22, delimiter=",")
 
                     self.thermal_data[mode] = data
 
@@ -20,7 +21,7 @@ class mechanics:
                 self.ringdown_data = {}
 
                 for mode, freq in zip(modes, ringdown_freqs_in_Hz):
-                    data = [np.loadtxt("C:\\Users\\au601136\\omlab\\mechanics\\"+folder+"\\"+mode+"\\Ringdown C 02(1,1), "+freq+"Hz, 100Ave, RBW"+ringdown_RBW+"Hz, 940-9nm_9e-07mbar_16Vdc, "+date+"_00"+str(i)+".txt", skiprows=1) for i in range(1,6)]
+                    data = [np.loadtxt("C:\\Users\\au601136\\omlab\\mechanics\\"+folder+"\\"+mode+"\\Ringdown C 02(1,1), "+freq+"Hz, 1000Ave, RBW"+ringdown_RBW+"Hz, 940-9nm_2e-07mbar_15Vdc, "+date+"_00"+str(i)+".txt") for i in range(1,6)]
 
                     self.ringdown_data[mode] = data
 
@@ -29,10 +30,11 @@ class mechanics:
                 self.ringdown_data = {}
 
                 for mode, freq1, freq2 in zip(modes, thermal_freqs_in_Hz, ringdown_freqs_in_Hz): 
-                    data1 = [np.loadtxt("C:\\Users\\au601136\\omlab\\mechanics\\"+folder+"\\"+mode+"\\Thermal C 02(1,1), "+freq+"Hz,100Ave, RBW"+thermal_RBW+"Hz,940_9nm_2_7e-06mbar_0Vdc, "+date+"_00"+str(i)+".txt", skiprows=1) for i in range(1,6)]
+                    #data1 = [np.loadtxt("C:\\Users\\au601136\\omlab\\mechanics\\"+folder+"\\"+mode+"\\Thermal C 02(1,1), "+freq+"Hz,1000Ave, RBW"+thermal_RBW+"Hz,940_9nm_2_7e-06mbar_0Vdc, "+date+"_00"+str(i)+".txt", skiprows=1) for i in range(1,6)]
+                    data1 = np.loadtxt("C:\\Users\\au601136\\omlab\\mechanics\\"+folder+"\\"+mode+"\\"+mode+"__00"+str(0)+".csv", skiprows=22, delimiter=",")
 
-                    data2 = [np.loadtxt("C:\\Users\\au601136\\omlab\\mechanics\\"+folder+"\\"+mode+"\\Ringdown C 02(1,1), "+freq+"Hz, 100Ave, RBW"+ringdown_RBW+"Hz, 940-9nm_9e-07mbar_16Vdc, "+date+"_00"+str(i)+".txt", skiprows=1) for i in range(1,6)]
-
+                    data2 = [np.loadtxt("C:\\Users\\au601136\\omlab\\mechanics\\"+folder+"\\"+mode+"\\Ringdown C 02(1,1), "+freq2+"Hz, 1000Ave, RBW"+ringdown_RBW+"Hz, 940-9nm_2e-07mbar_15Vdc, "+date+"_00"+str(i)+".txt") for i in range(1,6)]
+                    print(mode+"   "+freq2)
                     self.thermal_data[mode] = data1
                     self.ringdown_data[mode] = data2
 
@@ -68,7 +70,7 @@ class mechanics:
                 popt, pcov = curve_fit(ringdown_fit, xfit, yfit)
 
                 τ = -10 / (popt[0]*np.log(10)) # calculation from log (dBm) to linear
-                Q = 2 * np.pi * float(freq) * τ 
+                Q = 2 * np.pi * float(freq.replace("-",".")) * τ 
                 Qs.append(Q)
 
                 xs_fit = np.linspace(x1,x2,1000)
@@ -101,76 +103,92 @@ class mechanics:
 
         def thermal_fit(x, x0, Γ, B, A): ### try this or change the A param in p0
             S = A * (Γ / 2)**2 / ((x0 - x)**2 + (Γ/2)**2) + B
-            return S
+            return 10 * np.log10(S)
 
         for mode, freq in zip(modes, thermal_frequencies):
 
             Qs = []
+            Ωs = []
 
-            for measurement in range(0,5):
-                xdata = self.thermal_data[mode][measurement][:,0]
-                ydata = 10**(self.thermal_data[mode][measurement][:,1]/10)
+            #for measurement in range(0,1):
+            xdata = self.thermal_data[mode][:,0]
+            #ydata = 10**(self.thermal_data[mode][:,1]/10)
+            ydata = self.thermal_data[mode][:,1]
 
-                while True: 
+            while True: 
+                fig, ax = plt.subplots(figsize=(15,5))
+                ax.plot(xdata, ydata, "o", alpha=0.5, label="thermal data")
+
+                clicked_points = plt.ginput(2, timeout=-1, show_clicks=True)
+
+                x1 = clicked_points[0][0]
+                x2 = clicked_points[1][0]
+
+                mask = (xdata >= x1) & (xdata <= x2)
+
+                xfit = xdata[mask]
+                yfit = ydata[mask]
+
+                if len(xfit) == len(yfit) and len(yfit) >= 2:
+                    popt, pcov = curve_fit(thermal_fit, xfit, yfit, p0=[240894.701, 0.05, 0, 1.1e-11], maxfev=100000000) # float(freq.replace("-","."))
+
+                    fit_error = np.sqrt(np.diag(pcov))
+
+                    Γ = popt[1]
+                    Ω0 = popt[0]
+                    Γ_err = fit_error[1]
+                    Ω0_err = fit_error[0]
+                    Q = np.abs(Ω0 / Γ)
+                    Q_error = np.abs(Ω0/Γ) * np.sqrt((Ω0_err/Ω0)**2 + (Γ_err/Γ)**2)
+
+                    xs_fit = np.linspace(x1,x2,100000)
+                    ys_fit = thermal_fit(xs_fit, *popt)
+
+                    plt.close()
                     fig, ax = plt.subplots(figsize=(15,5))
-                    ax.plot(xdata, ydata, "o", alpha=0.5, label="thermal data")
 
-                    clicked_points = plt.ginput(2, timeout=-1, show_clicks=True)
+                    ax.plot(xfit, yfit, "o", alpha=0.6, color="royalblue", label="data")
+                    ax.plot(xs_fit, ys_fit, "-", lw=3, color="firebrick", label="thermal fit: Q ~ %s" % str(round(Q,2)))
+                    
+                    ax.set_xlabel("frequency [kHz]")
+                    ax.set_ylabel("power [mW]")
+                    ax.set_title(mode+" thermal")
+                    plt.legend()
+                    plt.show(block=False)
 
-                    x1 = clicked_points[0][0]
-                    x2 = clicked_points[1][0]
+                    root.withdraw()
 
-                    mask = (xdata >= x1) & (xdata <= x2)
+                    accept_fit = messagebox.askyesnocancel(message="Accept fit?")
 
-                    xfit = xdata[mask]
-                    yfit = ydata[mask]
+                    if accept_fit == True:
+                        #Qs.append(Q)
+                        #Ωs.append(Ω0)
+                        Qs_dict[mode] = {"measurement": Q,
+                                                    "error": Q_error,
+                                                    "center frequency": Ω0,
+                                                    "center frequency error": Ω0_err
+                                                }
+                        save_dir = "C:\\Users\\au601136\\omlab\\mechanics\\" + sample_name
+                        filename = os.path.join(save_dir, mode+" thermal.png")
 
-                    if len(xfit) == len(yfit) and len(yfit) >= 2:
-                        popt, pcov = curve_fit(thermal_fit, xfit, yfit, p0=[float(freq)*1e-3, 1e-3, 0, 1e-12], maxfev=1000000)
-
-                        Γ = popt[1]
-                        Ω0 = popt[0]
-                        Q = np.abs(Ω0 / Γ)
-
-                        xs_fit = np.linspace(x1,x2,100000)
-                        ys_fit = thermal_fit(xs_fit, *popt)
-
+                        plt.savefig(filename, dpi=300, bbox_inches="tight")
+                        print(os.path.abspath(filename))
+                        break
+                    elif accept_fit == None:
                         plt.close()
-                        fig, ax = plt.subplots(figsize=(15,5))
-
-                        ax.plot(xs_fit, ys_fit, "-", lw=3, color="firebrick", label="thermal fit: Q ~ %s" % str(round(Q,2)))
-                        ax.plot(xfit, yfit, "o", alpha=0.6, color="royalblue", label="data")
-                        ax.set_xlabel("frequency [kHz]")
-                        ax.set_ylabel("power [mW]")
-                        ax.set_title(mode+" thermal "+str(measurement))
-                        plt.legend()
-                        plt.show(block=False)
-
-                        root.withdraw()
-
-                        accept_fit = messagebox.askyesnocancel(message="Accept fit?")
-
-                        if accept_fit == True:
-                            Qs.append(Q)
-                            save_dir = "C:\\Users\\au601136\\omlab\\mechanics\\" + sample_name
-                            filename = os.path.join(save_dir, mode+" thermal "+str(measurement)+".png")
-
-                            plt.savefig(filename, dpi=300, bbox_inches="tight")
-                            print(os.path.abspath(filename))
-                            break
-                        elif accept_fit == None:
-                            plt.close()
-                            break
-                        else:
-                            plt.close()
-
+                        break
                     else:
-                        print("Dude!? I need at least 2 points to fit. Preferably more than that, but you gotta give me at least 2.....")
                         plt.close()
 
-            Qs_dict[mode] = {"measurement": np.mean(Qs),
-                             "error": np.std(Qs)
-                            }
+                else:
+                    print("Dude!? I need at least 2 points to fit. Preferably more than that, but you gotta give me at least 2.....")
+                    plt.close()
+
+            #Qs_dict[mode] = {"measurement": np.mean(Qs),
+            #                 "error": np.std(Qs),
+            #                 "center frequency": np.mean(Ωs),
+            #                 "center frequency error": np.std(Ωs)
+            #                }
             
         return Qs_dict
 
@@ -181,7 +199,7 @@ class mechanics:
 
         Qs = [Qs_dict[mode]["measurement"] for mode in modes]
         Q_errors = [Qs_dict[mode]["error"] for mode in modes]
-        frequencies = [int(freq) for freq in ringdown_frequencies]
+        frequencies = [float(freq.replace("-",".")) for freq in ringdown_frequencies]
 
         ys = np.linspace(0,max(np.array(Qs)+np.array(Q_errors)),1000)
 
@@ -230,13 +248,15 @@ class mechanics:
 
         Qs = [Qs_dict[mode]["measurement"] for mode in modes]
         Q_errors = [Qs_dict[mode]["error"] for mode in modes]
-        frequencies = [int(freq) for freq in thermal_frequencies]
+        #frequencies = [int(freq) for freq in thermal_frequencies]
+        frequencies = [Qs_dict[mode]["center frequency"] for mode in modes]
+        frequencies_err = [Qs_dict[mode]["center frequency error"] for mode in modes]
         
         ys = np.linspace(0,max(np.array(Qs)+np.array(Q_errors)),1000)
 
         plt.figure(figsize=(15,5))
         plt.title("Thermal")
-        plt.errorbar(frequencies, Qs, yerr=Q_errors, color="royalblue", fmt="o", capsize=3, alpha=0.6)
+        plt.errorbar(frequencies, Qs, yerr=Q_errors, xerr=frequencies_err, color="royalblue", fmt="o", capsize=3, alpha=0.6)
 
         if structure_type == "drum":
             membrane_frequencies = []
@@ -272,7 +292,7 @@ class mechanics:
 
         plt.show()
 
-    def thermal_ringdown_comparison(self, modes: list, thermal_frequencies: list, ringdown_frequencies: list, sample_name: str, structure_type: str, comsol_file=None) -> None:
+    def thermal_ringdown_comparison(self, modes: list, thermal_frequencies: list, ringdown_frequencies: list, sample_name: str, structure_type: str, comsol_file=None, logscale=True) -> None:
 
         thermal_Qs_dict = self.thermal_Qs(modes=modes, 
                                           thermal_frequencies=thermal_frequencies,
@@ -316,6 +336,9 @@ class mechanics:
                 simulated_frequencies = comsol[1][2:]
                 for freq in simulated_frequencies:
                     plt.plot([freq*1e3]*len(ys), ys, "--", color="black", alpha=0.4)
+
+        if logscale:
+            plt.yscale("log")
 
         plt.xlabel("frequency [Hz]")
         plt.ylabel("Q")
@@ -382,30 +405,53 @@ C1_thermal_freqs = ["28211", "50611", "102356", "133764", "153941", "161409", "1
 #######################################################################################################
 ####################################### C2 (450um trampoline) #########################################
 
-C2_modes = ["mode1", "mode2", "mode3", "mode4", "mode5", "mode6", "mode7", "mode8", "mode9", "mode10", "mode11", "mode12", "mode13", "mode14", "mode15", "mode16", "mode17"]
-C2_thermal_freqs = ["51355", "102756", "102865", "136469", "161425", "162359", "185682", "185772", "221734", "236504", "237134", "276552", "286344", "289481", "340737", "341851", "342581"]
-C2_ringdown_freqs = ["51361", "102761", "102861", "136491", "161453", "162390", "185719", "185802", "221775", "236551", "237177", "276701", "286507", "289481", "342035", "342765", "343007"]
+#C2_modes = ["mode1", "mode2", "mode3", "mode4", "mode5", "mode6", "mode7", "mode8", "mode9", "mode10", "mode11", "mode12", "mode13", "mode14", "mode15", "mode16", "mode17"]
+#C2_thermal_freqs = ["51355", "102756", "102865", "136469", "161425", "162359", "185682", "185772", "221734", "236504", "237134", "276552", "286344", "289481", "340737", "341851", "342581"]
+#C2_ringdown_freqs = ["51361", "102761", "102861", "136491", "161453", "162390", "185719", "185802", "221775", "236551", "237177", "276701", "286507", "289481", "342035", "342765", "343007"]
 
-C2_ringdown = mechanics(measurement_type="ringdown",
-               thermal_freqs_in_Hz=C2_thermal_freqs,
-               ringdown_freqs_in_Hz=C2_ringdown_freqs,
+#C2_ringdown_freqs = ["102904-689", "102904-512", "102904-347"]
+
+#freq = ["51415"]
+#mode= ["mode2 102904.689kHz", "mode2 102904.512kHz", "mode2 102904.347kHz"]
+
+C2_modes = ["mode12", "mode13","mode14", "mode15","mode16", "mode17","mode18"]
+C2_freqs =  ["237494-5", "240923-864", "286852-76", "289822-308", "289902-888", "293562-651", "293640-052"]
+
+C2 = mechanics(measurement_type="both",
+               thermal_freqs_in_Hz=C2_freqs,
+               ringdown_freqs_in_Hz=C2_freqs,
                modes=C2_modes,
-               date="14-10-2026",
-               folder="20261014",
+               date="09-11-2026",
+               folder="20261110",
                ringdown_RBW="10")
 
-C2_thermal = mechanics(measurement_type="thermal",
-               thermal_freqs_in_Hz=C2_thermal_freqs,
-               ringdown_freqs_in_Hz=C2_ringdown_freqs,
-               modes=C2_modes,
-               date="14-Oct-2026",
-               folder="20261014")
+C2.thermal_ringdown_comparison(modes=C2_modes, 
+                               thermal_frequencies=C2_freqs,
+                               ringdown_frequencies=C2_freqs,
+                               sample_name="C2_new",
+                               structure_type="trampoline",
+                               comsol_file=comsol_pad450_800MPa,
+                               logscale=True)
 
-#C2_ringdown.ringdown_plot(modes=C2_modes,
-#                         ringdown_frequencies=C2_ringdown_freqs,
-#                         sample_name="C2",
+#C2.ringdown_plot(modes=C2_modes,
+#                ringdown_frequencies=C2_freqs,
+#                sample_name="C2_new",
+#                structure_type="trampoline",
+#                comsol_file=comsol_pad450_800MPa,
+#                logscale=True)
+
+#C2_thermal = mechanics(measurement_type="thermal",
+#               thermal_freqs_in_Hz=C2_thermal_freqs,
+#               ringdown_freqs_in_Hz=C2_ringdown_freqs,
+#               modes=C2_modes,
+#               date="14-Oct-2026",
+#               folder="20261014")
+
+#C2.ringdown_plot(modes=mode,
+#                          ringdown_frequencies=C2_ringdown_freqs,
+#                          sample_name="C2_20261102",
 #                          structure_type="trampoline",
-#                          comsol_file=comsol_pad450_800MPa)
+#                          comsol_file=None)
 
 #C2_thermal.thermal_plot(modes=C2_modes,
 #                          thermal_frequencies=C2_thermal_freqs,
